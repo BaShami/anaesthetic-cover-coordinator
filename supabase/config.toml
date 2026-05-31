@@ -1,0 +1,8 @@
+# Minimal Supabase CLI config for local development
+project_id = "anaesthetic-cover-coordinator"
+
+[api]
+enabled = true
+
+[db]
+port = 54322
