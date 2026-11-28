@@ -1,9 +1,17 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
-import { flexibleIsoDateTimeSchema } from "@/lib/ai/iso-datetime";
+import {
+  flexibleIsoDateTimeSchema,
+  hasTimezoneOffset,
+  warnIfNaiveDatetime,
+} from "@/lib/ai/iso-datetime";
 import { availabilitySchema } from "@/lib/ai/availability-parser";
 
 describe("flexibleIsoDateTimeSchema", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   it("accepts minute-only Z: 2026-11-28T10:00Z", () => {
     const result = flexibleIsoDateTimeSchema.safeParse("2026-11-28T10:00Z");
     expect(result.success).toBe(true);
@@ -33,6 +41,28 @@ describe("flexibleIsoDateTimeSchema", () => {
       "2026-11-28T10:00:00+01:00",
     );
     expect(result.success).toBe(true);
+  });
+
+  it("accepts naive local datetimes and logs a warning", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    expect(flexibleIsoDateTimeSchema.safeParse("2026-11-28T10:00").success).toBe(
+      true,
+    );
+    expect(
+      flexibleIsoDateTimeSchema.safeParse("2026-11-28T10:00:00").success,
+    ).toBe(true);
+
+    expect(warn).toHaveBeenCalled();
+    const payloads = warn.mock.calls.map((c) => JSON.parse(String(c[0])));
+    expect(payloads.some((p) => p.event === "naive_iso_datetime")).toBe(true);
+  });
+
+  it("does not warn for offset-aware datetimes", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    expect(hasTimezoneOffset("2026-11-28T10:00:00Z")).toBe(true);
+    warnIfNaiveDatetime("2026-11-28T10:00:00Z");
+    expect(warn).not.toHaveBeenCalled();
   });
 
   it("documents that precision:-1 alone rejects seconds (union is required)", () => {

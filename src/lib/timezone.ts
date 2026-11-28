@@ -28,3 +28,23 @@ export function weekStartSast(ref?: DateTime): DateTime {
 export function weekDaysSast(weekStart: DateTime): DateTime[] {
   return Array.from({ length: 7 }, (_, i) => weekStart.plus({ days: i }));
 }
+
+/** Next occurrence of a Luxon weekday (1=Mon … 7=Sun), including today. */
+export function nextWeekdaySast(
+  weekday: number,
+  from: DateTime = nowSast(),
+): DateTime {
+  const start = from.setZone(ZONE).startOf("day");
+  const delta = (weekday - start.weekday + 7) % 7;
+  return start.plus({ days: delta });
+}
+
+/** Next Thursday and the Friday that follows it (Africa/Johannesburg). */
+export function nextThursdayFridaySast(from: DateTime = nowSast()): {
+  thursday: DateTime;
+  friday: DateTime;
+} {
+  const thursday = nextWeekdaySast(4, from);
+  const friday = thursday.plus({ days: 1 });
+  return { thursday, friday };
+}

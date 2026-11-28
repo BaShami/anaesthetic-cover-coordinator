@@ -42,10 +42,11 @@ export async function logInboundAndDedupe(
 
 export async function markInboundProcessed(messageId: string): Promise<void> {
   const supabase = createServiceClient();
-  await supabase
+  const { error } = await supabase
     .from("messages")
     .update({ processing_status: "processed", processing_error: null })
     .eq("id", messageId);
+  if (error) throw error;
 }
 
 export async function markInboundFailed(
@@ -60,11 +61,12 @@ export async function markInboundFailed(
         ? error
         : "Unknown inbound processing error";
 
-  await supabase
+  const { error: updateError } = await supabase
     .from("messages")
     .update({
       processing_status: "failed",
       processing_error: message.slice(0, 2000),
     })
     .eq("id", messageId);
+  if (updateError) throw updateError;
 }

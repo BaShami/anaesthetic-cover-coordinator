@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { DateTime } from "luxon";
 import { NoObjectGeneratedError, TypeValidationError } from "ai";
 import type { Doctor } from "@/lib/database.types";
 import type { InboundPayload } from "@/lib/intents/inbound-schema";
@@ -23,7 +24,7 @@ import {
 } from "@/lib/intents/dedupe-inbound";
 import { sendWhatsApp } from "@/lib/make/outbound";
 import {
-  AVAILABILITY_PARSE_CLARIFICATION,
+  availabilityParseClarification,
   inboundFailureReply,
   isStructuredAiGenerationError,
   processInboundMessage,
@@ -60,6 +61,19 @@ describe("processInboundMessage failure reply copy", () => {
     delete process.env.COORDINATOR_CONTACT;
   });
 
+  it("builds clarification examples from next Thu/Fri in Africa/Johannesburg", () => {
+    // Saturday 28 Nov 2026 SAST → next Thu 3 Dec, Fri 4 Dec
+    const from = DateTime.fromObject(
+      { year: 2026, month: 11, day: 28, hour: 12 },
+      { zone: "Africa/Johannesburg" },
+    );
+    const text = availabilityParseClarification(from);
+    expect(text).toContain('"Busy Thu 3 Dec 07:00–13:00"');
+    expect(text).toContain('"Off all day Fri 4 Dec"');
+    expect(text).not.toContain("Thu 4 Dec");
+    expect(text).not.toContain("Fri 5 Dec");
+  });
+
   it("detects structured AI generation errors but only clarifies for UnparseableAvailabilityError", () => {
     const noObject = new NoObjectGeneratedError({
       message: "No object generated",
@@ -87,14 +101,11 @@ describe("processInboundMessage failure reply copy", () => {
     expect(isStructuredAiGenerationError(typeErr)).toBe(true);
     expect(isStructuredAiGenerationError(new Error("boom"))).toBe(false);
 
-    // Classifier / raw AI generation failures → system copy, not clarification
     expect(inboundFailureReply(noObject)).toBe(systemFailureReply());
     expect(inboundFailureReply(typeErr)).toBe(systemFailureReply());
     expect(inboundFailureReply(new Error("boom"))).toBe(systemFailureReply());
-
-    // Only tagged unparseable availability → clarification copy
     expect(inboundFailureReply(unparseable)).toBe(
-      AVAILABILITY_PARSE_CLARIFICATION,
+      availabilityParseClarification(),
     );
   });
 
@@ -112,7 +123,7 @@ describe("processInboundMessage failure reply copy", () => {
     expect(markInboundFailed).toHaveBeenCalledWith("msg-row-1", err);
     expect(sendWhatsApp).toHaveBeenCalledWith({
       to: doctor.wa_number,
-      text: AVAILABILITY_PARSE_CLARIFICATION,
+      text: availabilityParseClarification(),
       doctorId: doctor.id,
     });
     expect(vi.mocked(sendWhatsApp).mock.calls[0][0].text).toContain(

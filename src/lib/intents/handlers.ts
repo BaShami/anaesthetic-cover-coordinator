@@ -43,11 +43,12 @@ export async function handleConfirmAvailability(doctor: Doctor): Promise<void> {
     return;
   }
 
-  await supabase
+  const { error } = await supabase
     .from("availability_blocks")
     .update({ confirmed: true })
     .eq("doctor_id", doctor.id)
     .eq("proposal_id", proposalId);
+  if (error) throw error;
 
   await sendWhatsApp({
     to: doctor.wa_number,
@@ -101,7 +102,7 @@ export async function handleAvailabilityUpdate(
   const proposalId = randomUUID();
   const supabase = createServiceClient();
 
-  await supabase.from("availability_blocks").insert(
+  const { error } = await supabase.from("availability_blocks").insert(
     parsed.blocks.map((b) => ({
       doctor_id: doctor.id,
       starts_at: b.starts_at,
@@ -113,6 +114,7 @@ export async function handleAvailabilityUpdate(
       confirmed: false,
     })),
   );
+  if (error) throw error;
 
   await sendWhatsApp({
     to: doctor.wa_number,
@@ -164,10 +166,11 @@ export async function handleCoverResponse(
   const requestId = offered.request_id as string;
 
   if (decline && !accept) {
-    await supabase
+    const { error } = await supabase
       .from("assignments")
       .update({ status: "declined" })
       .eq("id", offered.id);
+    if (error) throw error;
     await sendWhatsApp({
       to: doctor.wa_number,
       text: "No problem — marked as passed.",
@@ -185,13 +188,14 @@ export async function handleCoverResponse(
     return;
   }
 
-  const { data: claimed } = await supabase
+  const { data: claimed, error: claimError } = await supabase
     .from("requests")
     .update({ status: "assigned" })
     .eq("id", requestId)
     .eq("status", "open")
     .select("id")
     .maybeSingle();
+  if (claimError) throw claimError;
 
   if (!claimed) {
     await sendWhatsApp({
@@ -202,10 +206,11 @@ export async function handleCoverResponse(
     return;
   }
 
-  await supabase
+  const { error: confirmError } = await supabase
     .from("assignments")
     .update({ status: "confirmed" })
     .eq("id", offered.id);
+  if (confirmError) throw confirmError;
 
   const rawReq = offered.requests as
     | { hospital: string; specialty: string; starts_at: string; duration_min: number }

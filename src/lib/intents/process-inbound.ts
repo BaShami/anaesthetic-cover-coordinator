@@ -7,8 +7,10 @@ import {
   isUnparseableAvailabilityError,
 } from "@/lib/intents/inbound-errors";
 import { sendWhatsApp } from "@/lib/make/outbound";
+import { nextThursdayFridaySast, nowSast } from "@/lib/timezone";
 import type { Doctor } from "@/lib/database.types";
 import type { InboundPayload } from "@/lib/intents/inbound-schema";
+import type { DateTime } from "luxon";
 
 export {
   isStructuredAiGenerationError,
@@ -16,8 +18,18 @@ export {
   UnparseableAvailabilityError,
 } from "@/lib/intents/inbound-errors";
 
-export const AVAILABILITY_PARSE_CLARIFICATION =
-  'Sorry, I couldn\'t work out the dates in that message, so nothing was saved. Please resend the times you\'re NOT available, e.g. "Busy Thu 4 Dec 07:00–13:00" or "Off all day Fri 5 Dec".';
+/**
+ * Clarification copy with example dates from the next Thu/Fri in SAST
+ * so weekday labels stay correct over time.
+ */
+export function availabilityParseClarification(
+  from: DateTime = nowSast(),
+): string {
+  const { thursday, friday } = nextThursdayFridaySast(from);
+  const thuLabel = thursday.toFormat("ccc d MMM");
+  const friLabel = friday.toFormat("ccc d MMM");
+  return `Sorry, I couldn't work out the dates in that message, so nothing was saved. Please resend the times you're NOT available, e.g. "Busy ${thuLabel} 07:00–13:00" or "Off all day ${friLabel}".`;
+}
 
 /** Coordinator contact shown in system-failure WhatsApp replies (`COORDINATOR_CONTACT`). */
 export function coordinatorContact(): string {
@@ -35,7 +47,7 @@ export function systemFailureReply(): string {
  */
 export function inboundFailureReply(error: unknown): string {
   return isUnparseableAvailabilityError(error)
-    ? AVAILABILITY_PARSE_CLARIFICATION
+    ? availabilityParseClarification()
     : systemFailureReply();
 }
 

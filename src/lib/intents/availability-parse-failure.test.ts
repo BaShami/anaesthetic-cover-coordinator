@@ -16,8 +16,8 @@ vi.mock("@/lib/ai/provider", () => ({
   getModel: () => "mock-model",
 }));
 
-function thenableResult(data: unknown = []) {
-  const result = { data, error: null };
+function thenableResult(data: unknown = [], error: unknown = null) {
+  const result = { data, error };
   const chain: Record<string, unknown> = {};
   const proxy: unknown = new Proxy(chain, {
     get(_target, prop) {
@@ -33,11 +33,13 @@ function thenableResult(data: unknown = []) {
   return proxy;
 }
 
+const insertResult = vi.fn(() => thenableResult(null));
+
 vi.mock("@/lib/supabase/service", () => ({
   createServiceClient: () => ({
     from: () => ({
       select: () => thenableResult([]),
-      insert: () => thenableResult(null),
+      insert: () => insertResult(),
       update: () => thenableResult(null),
     }),
   }),
@@ -55,7 +57,7 @@ vi.mock("@/lib/intents/dedupe-inbound", () => ({
 import { sendWhatsApp } from "@/lib/make/outbound";
 import { markInboundFailed } from "@/lib/intents/dedupe-inbound";
 import {
-  AVAILABILITY_PARSE_CLARIFICATION,
+  availabilityParseClarification,
   processInboundMessage,
   systemFailureReply,
   UnparseableAvailabilityError,
@@ -84,6 +86,7 @@ const payload: InboundPayload = {
 describe("mocked generateObject failure through inbound processing", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    insertResult.mockImplementation(() => thenableResult(null));
     process.env.COORDINATOR_CONTACT = "the rota desk";
   });
 
@@ -109,8 +112,6 @@ describe("mocked generateObject failure through inbound processing", () => {
       finishReason: "stop",
     });
 
-    // First call: classifyIntent → availability_update
-    // Second call: parseAvailability → throw (invalid / unparseable model JSON)
     generateObject
       .mockResolvedValueOnce({
         object: { intent: "availability_update" },
@@ -126,7 +127,7 @@ describe("mocked generateObject failure through inbound processing", () => {
     );
     expect(sendWhatsApp).toHaveBeenCalledWith({
       to: doctor.wa_number,
-      text: AVAILABILITY_PARSE_CLARIFICATION,
+      text: availabilityParseClarification(),
       doctorId: doctor.id,
     });
   });
@@ -162,6 +163,39 @@ describe("mocked generateObject failure through inbound processing", () => {
     });
     const text = vi.mocked(sendWhatsApp).mock.calls[0][0].text;
     expect(text).toContain("the rota desk");
-    expect(text).not.toBe(AVAILABILITY_PARSE_CLARIFICATION);
+    expect(text).not.toBe(availabilityParseClarification());
+  });
+
+  it("when availability_blocks insert fails, does not send Got it and uses system-failure path", async () => {
+    const dbError = { message: "insert failed", code: "42501" };
+    insertResult.mockImplementation(() => thenableResult(null, dbError));
+
+    generateObject
+      .mockResolvedValueOnce({
+        object: { intent: "availability_update" },
+      })
+      .mockResolvedValueOnce({
+        object: {
+          blocks: [
+            {
+              starts_at: "2026-12-03T05:00:00Z",
+              ends_at: "2026-12-03T11:00:00Z",
+            },
+          ],
+          summary: "Busy Thu morning",
+          needs_clarification: false,
+        },
+      });
+
+    await processInboundMessage(payload, doctor, "msg-insert-fail");
+
+    expect(markInboundFailed).toHaveBeenCalledWith("msg-insert-fail", dbError);
+    expect(sendWhatsApp).toHaveBeenCalledWith({
+      to: doctor.wa_number,
+      text: systemFailureReply(),
+      doctorId: doctor.id,
+    });
+    const texts = vi.mocked(sendWhatsApp).mock.calls.map((c) => c[0].text);
+    expect(texts.some((t) => t.includes("Got it"))).toBe(false);
   });
 });
