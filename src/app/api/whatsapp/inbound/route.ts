@@ -3,11 +3,9 @@ import { createServiceClient } from "@/lib/supabase/service";
 import { inboundPayloadSchema } from "@/lib/intents/inbound-schema";
 import {
   logInboundAndDedupe,
-  markInboundFailed,
   markInboundProcessed,
 } from "@/lib/intents/dedupe-inbound";
-import { routeInbound } from "@/lib/intents/handlers";
-import { sendWhatsApp } from "@/lib/make/outbound";
+import { processInboundMessage } from "@/lib/intents/process-inbound";
 import { secretsEqual } from "@/lib/security/secrets";
 import type { Doctor } from "@/lib/database.types";
 
@@ -61,57 +59,7 @@ export async function POST(request: Request) {
   const messageRowId = dedupe.messageId;
 
   after(async () => {
-    try {
-      await routeInbound(payload, doctor);
-      await markInboundProcessed(messageRowId);
-    } catch (err) {
-      console.error(
-        JSON.stringify({
-          event: "inbound_processing_failed",
-          waMessageId: payload.messageId,
-          messageId: messageRowId,
-          doctorId: doctor.id,
-          from: payload.from,
-          error:
-            err instanceof Error
-              ? { name: err.name, message: err.message, stack: err.stack }
-              : String(err),
-        }),
-      );
-
-      try {
-        await markInboundFailed(messageRowId, err);
-      } catch (markErr) {
-        console.error(
-          JSON.stringify({
-            event: "inbound_mark_failed_error",
-            messageId: messageRowId,
-            error:
-              markErr instanceof Error ? markErr.message : String(markErr),
-          }),
-        );
-      }
-
-      try {
-        await sendWhatsApp({
-          to: doctor.wa_number,
-          text: "Sorry — I couldn't process that message. Please send it again in a moment.",
-          doctorId: doctor.id,
-        });
-      } catch (notifyErr) {
-        console.error(
-          JSON.stringify({
-            event: "inbound_failure_notify_failed",
-            messageId: messageRowId,
-            doctorId: doctor.id,
-            error:
-              notifyErr instanceof Error
-                ? notifyErr.message
-                : String(notifyErr),
-          }),
-        );
-      }
-    }
+    await processInboundMessage(payload, doctor, messageRowId);
   });
 
   return NextResponse.json({ ok: true });
