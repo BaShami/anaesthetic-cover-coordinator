@@ -1,11 +1,28 @@
 import { after, NextResponse } from "next/server";
 import { createServiceClient } from "@/lib/supabase/service";
 import { inboundPayloadSchema } from "@/lib/intents/inbound-schema";
-import { logInboundAndDedupe } from "@/lib/intents/dedupe-inbound";
-import { routeInbound } from "@/lib/intents/handlers";
+import {
+  logInboundAndDedupe,
+  markInboundProcessed,
+} from "@/lib/intents/dedupe-inbound";
+import { processInboundMessage } from "@/lib/intents/process-inbound";
+import { secretsEqual, trimmedEnvSecret } from "@/lib/security/secrets";
 import type { Doctor } from "@/lib/database.types";
 
+/** Shared secret Make/WhatsApp must send as `x-inbound-secret`. Fail closed if unset. */
+function authorizeInbound(request: Request): boolean {
+  const expected = trimmedEnvSecret("INBOUND_WEBHOOK_SECRET");
+  if (!expected) {
+    return false;
+  }
+  return secretsEqual(request.headers.get("x-inbound-secret"), expected);
+}
+
 export async function POST(request: Request) {
+  if (!authorizeInbound(request)) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
   let body: unknown;
   try {
     body = await request.json();
@@ -35,15 +52,14 @@ export async function POST(request: Request) {
   }
 
   if (!doctor) {
+    await markInboundProcessed(dedupe.messageId);
     return NextResponse.json({ ok: true, unknownDoctor: true });
   }
 
+  const messageRowId = dedupe.messageId;
+
   after(async () => {
-    try {
-      await routeInbound(payload, doctor);
-    } catch (err) {
-      console.error("Inbound processing failed", err);
-    }
+    await processInboundMessage(payload, doctor, messageRowId);
   });
 
   return NextResponse.json({ ok: true });

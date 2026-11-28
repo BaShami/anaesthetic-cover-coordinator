@@ -2,15 +2,16 @@ import { generateObject } from "ai";
 import { z } from "zod";
 import { DateTime } from "luxon";
 import { getModel } from "@/lib/ai/provider";
+import { flexibleIsoDateTimeSchema } from "@/lib/ai/iso-datetime";
 import { createServiceClient } from "@/lib/supabase/service";
 import { nowSast, ZONE } from "@/lib/timezone";
 import type { AvailabilityBlock } from "@/lib/database.types";
 
-const availabilitySchema = z.object({
+export const availabilitySchema = z.object({
   blocks: z.array(
     z.object({
-      starts_at: z.string().datetime(),
-      ends_at: z.string().datetime(),
+      starts_at: flexibleIsoDateTimeSchema,
+      ends_at: flexibleIsoDateTimeSchema,
       recurring: z.boolean().optional(),
       note: z.string().optional(),
     }),

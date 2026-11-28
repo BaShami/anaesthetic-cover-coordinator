@@ -41,6 +41,8 @@ export type Assignment = {
   created_at: string;
 };
 
+export type MessageProcessingStatus = "received" | "processed" | "failed";
+
 export type Message = {
   id: string;
   doctor_id: string | null;
@@ -48,5 +50,7 @@ export type Message = {
   msg_type: string;
   body: string;
   wa_message_id: string | null;
+  processing_status: MessageProcessingStatus;
+  processing_error: string | null;
   created_at: string;
 };
