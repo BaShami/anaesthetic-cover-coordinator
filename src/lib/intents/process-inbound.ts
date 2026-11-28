@@ -18,6 +18,14 @@ export {
   UnparseableAvailabilityError,
 } from "@/lib/intents/inbound-errors";
 
+export {
+  coordinatorContact,
+  systemFailureReply,
+  warnIfCoordinatorContactUnset,
+} from "@/lib/config/coordinator-contact";
+
+import { systemFailureReply } from "@/lib/config/coordinator-contact";
+
 /**
  * Clarification copy with example dates from the next Thu/Fri in SAST
  * so weekday labels stay correct over time.
@@ -29,16 +37,6 @@ export function availabilityParseClarification(
   const thuLabel = thursday.toFormat("ccc d MMM");
   const friLabel = friday.toFormat("ccc d MMM");
   return `Sorry, I couldn't work out the dates in that message, so nothing was saved. Please resend the times you're NOT available, e.g. "Busy ${thuLabel} 07:00–13:00" or "Off all day ${friLabel}".`;
-}
-
-/** Coordinator contact shown in system-failure WhatsApp replies (`COORDINATOR_CONTACT`). */
-export function coordinatorContact(): string {
-  const configured = process.env.COORDINATOR_CONTACT?.trim();
-  return configured || "the coordinator";
-}
-
-export function systemFailureReply(): string {
-  return `Sorry, something went wrong on our side and your message wasn't saved. Please try again in 10 minutes. If it still fails, message ${coordinatorContact()}.`;
 }
 
 /**

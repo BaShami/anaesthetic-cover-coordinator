@@ -165,10 +165,6 @@ describe("processInboundMessage failure reply copy", () => {
     expect(text).not.toContain("times you're NOT available");
   });
 
-  it("falls back to 'the coordinator' when COORDINATOR_CONTACT is unset", () => {
-    expect(systemFailureReply()).toContain("message the coordinator.");
-  });
-
   it("marks processed when routeInbound succeeds", async () => {
     vi.mocked(routeInbound).mockResolvedValue(undefined);
 
