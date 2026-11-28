@@ -6,12 +6,12 @@ import {
   markInboundProcessed,
 } from "@/lib/intents/dedupe-inbound";
 import { processInboundMessage } from "@/lib/intents/process-inbound";
-import { secretsEqual } from "@/lib/security/secrets";
+import { secretsEqual, trimmedEnvSecret } from "@/lib/security/secrets";
 import type { Doctor } from "@/lib/database.types";
 
 /** Shared secret Make/WhatsApp must send as `x-inbound-secret`. Fail closed if unset. */
 function authorizeInbound(request: Request): boolean {
-  const expected = process.env.INBOUND_WEBHOOK_SECRET;
+  const expected = trimmedEnvSecret("INBOUND_WEBHOOK_SECRET");
   if (!expected) {
     return false;
   }

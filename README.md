@@ -13,8 +13,9 @@ Next.js brain for a private anaesthetic group: WhatsApp availability (via Make),
 ## Setup
 
 1. Copy `.env.example` to `.env.local` and fill in Supabase, Make webhook, secrets, and AI keys.
-   - Set `INBOUND_WEBHOOK_SECRET` **before deploying** — inbound WhatsApp webhooks fail closed (401) if it is unset.
+   - Set `INBOUND_WEBHOOK_SECRET` **before deploying** — inbound WhatsApp webhooks fail closed (401) if it is unset (value is trimmed before compare).
    - Set `JOB_SECRET` for the weekly prompt job (also fail closed if unset).
+   - Set `COORDINATOR_CONTACT` (WhatsApp number or name) used in system-failure replies to doctors.
 2. Run the migration and seed in your Supabase project (SQL Editor or CLI):
 
    - `supabase/migrations/001_initial_schema.sql`
@@ -57,7 +58,7 @@ If `INBOUND_WEBHOOK_SECRET` is unset in the app environment, or the header is mi
 }
 ```
 
-Async processing updates `messages.processing_status` (`received` → `processed` / `failed`). Failures are structured-logged and the doctor is notified on WhatsApp so the message is not silently dropped.
+Async processing updates `messages.processing_status` (`received` → `processed` / `failed`). Failures are structured-logged and the doctor is notified on WhatsApp so the message is not silently dropped. Unparseable availability gets a clarification reply; classifier/AI/system failures get a retry message that references `COORDINATOR_CONTACT`.
 
 **Outbound** — app POSTs to `MAKE_OUTBOUND_WEBHOOK_URL`:
 

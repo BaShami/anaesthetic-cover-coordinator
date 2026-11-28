@@ -1,41 +1,47 @@
-import {
-  JSONParseError,
-  NoObjectGeneratedError,
-  TypeValidationError,
-} from "ai";
 import { routeInbound } from "@/lib/intents/handlers";
 import {
   markInboundFailed,
   markInboundProcessed,
 } from "@/lib/intents/dedupe-inbound";
+import {
+  isUnparseableAvailabilityError,
+} from "@/lib/intents/inbound-errors";
 import { sendWhatsApp } from "@/lib/make/outbound";
 import type { Doctor } from "@/lib/database.types";
 import type { InboundPayload } from "@/lib/intents/inbound-schema";
 
+export {
+  isStructuredAiGenerationError,
+  isUnparseableAvailabilityError,
+  UnparseableAvailabilityError,
+} from "@/lib/intents/inbound-errors";
+
 export const AVAILABILITY_PARSE_CLARIFICATION =
-  "I couldn't read a clear date and time from that. Please resend with a clear date and time (e.g. Thursday 14:00–15:00).";
+  'Sorry, I couldn\'t work out the dates in that message, so nothing was saved. Please resend the times you\'re NOT available, e.g. "Busy Thu 4 Dec 07:00–13:00" or "Off all day Fri 5 Dec".';
 
-export const GENERIC_INBOUND_FAILURE_MESSAGE =
-  "Sorry — I couldn't process that message. Please send it again in a moment.";
-
-/** True when generateObject failed to produce a valid object (parse/validation). */
-export function isStructuredAiGenerationError(error: unknown): boolean {
-  return (
-    NoObjectGeneratedError.isInstance(error) ||
-    TypeValidationError.isInstance(error) ||
-    JSONParseError.isInstance(error)
-  );
+/** Coordinator contact shown in system-failure WhatsApp replies (`COORDINATOR_CONTACT`). */
+export function coordinatorContact(): string {
+  const configured = process.env.COORDINATOR_CONTACT?.trim();
+  return configured || "the coordinator";
 }
 
-export function inboundFailureReply(error: unknown): string {
-  return isStructuredAiGenerationError(error)
-    ? AVAILABILITY_PARSE_CLARIFICATION
-    : GENERIC_INBOUND_FAILURE_MESSAGE;
+export function systemFailureReply(): string {
+  return `Sorry, something went wrong on our side and your message wasn't saved. Please try again in 10 minutes. If it still fails, message ${coordinatorContact()}.`;
 }
 
 /**
- * Runs routeInbound and ensures generateObject / validation failures are not silent:
- * mark the inbound message failed and reply asking for a clear date and time.
+ * Clarification copy only for unparseable availability messages.
+ * Classifier / AI / infrastructure failures get the system-failure reply.
+ */
+export function inboundFailureReply(error: unknown): string {
+  return isUnparseableAvailabilityError(error)
+    ? AVAILABILITY_PARSE_CLARIFICATION
+    : systemFailureReply();
+}
+
+/**
+ * Runs routeInbound and ensures failures are not silent:
+ * mark the inbound message failed and reply with the appropriate copy.
  */
 export async function processInboundMessage(
   payload: InboundPayload,
@@ -53,7 +59,7 @@ export async function processInboundMessage(
         messageId: messageRowId,
         doctorId: doctor.id,
         from: payload.from,
-        aiGenerationError: isStructuredAiGenerationError(err),
+        unparseableAvailability: isUnparseableAvailabilityError(err),
         error:
           err instanceof Error
             ? { name: err.name, message: err.message, stack: err.stack }

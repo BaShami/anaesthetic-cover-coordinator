@@ -1,6 +1,18 @@
 import { timingSafeEqual } from "crypto";
 
 /**
+ * Read a secret env var and trim surrounding whitespace.
+ * Returns undefined when unset or empty after trim (fail closed).
+ */
+export function trimmedEnvSecret(
+  name: string,
+  env: Record<string, string | undefined> = process.env,
+): string | undefined {
+  const value = env[name]?.trim();
+  return value ? value : undefined;
+}
+
+/**
  * Constant-time comparison for shared secrets.
  * Returns false if either value is missing/empty or lengths differ
  * (timingSafeEqual only runs on equal-length buffers).

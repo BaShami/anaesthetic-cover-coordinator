@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NoObjectGeneratedError } from "ai";
 import type { Doctor } from "@/lib/database.types";
 
@@ -22,8 +22,10 @@ function thenableResult(data: unknown = []) {
   const proxy: unknown = new Proxy(chain, {
     get(_target, prop) {
       if (prop === "then") {
-        return (resolve: (v: unknown) => unknown, reject?: (e: unknown) => unknown) =>
-          Promise.resolve(result).then(resolve, reject);
+        return (
+          resolve: (v: unknown) => unknown,
+          reject?: (e: unknown) => unknown,
+        ) => Promise.resolve(result).then(resolve, reject);
       }
       return () => proxy;
     },
@@ -55,6 +57,8 @@ import { markInboundFailed } from "@/lib/intents/dedupe-inbound";
 import {
   AVAILABILITY_PARSE_CLARIFICATION,
   processInboundMessage,
+  systemFailureReply,
+  UnparseableAvailabilityError,
 } from "@/lib/intents/process-inbound";
 import type { InboundPayload } from "@/lib/intents/inbound-schema";
 
@@ -80,9 +84,14 @@ const payload: InboundPayload = {
 describe("mocked generateObject failure through inbound processing", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    process.env.COORDINATOR_CONTACT = "the rota desk";
   });
 
-  it("when generateObject throws NoObjectGeneratedError, marks failed and asks for clear date/time", async () => {
+  afterEach(() => {
+    delete process.env.COORDINATOR_CONTACT;
+  });
+
+  it("when availability parse throws NoObjectGeneratedError, marks failed and sends clarification copy", async () => {
     const err = new NoObjectGeneratedError({
       message: "No object generated.",
       text: '{"blocks":[{"starts_at":"Thursday"}]}',
@@ -111,11 +120,48 @@ describe("mocked generateObject failure through inbound processing", () => {
     await processInboundMessage(payload, doctor, "msg-model-fail");
 
     expect(generateObject).toHaveBeenCalledTimes(2);
-    expect(markInboundFailed).toHaveBeenCalledWith("msg-model-fail", err);
+    expect(markInboundFailed).toHaveBeenCalledWith(
+      "msg-model-fail",
+      expect.any(UnparseableAvailabilityError),
+    );
     expect(sendWhatsApp).toHaveBeenCalledWith({
       to: doctor.wa_number,
       text: AVAILABILITY_PARSE_CLARIFICATION,
       doctorId: doctor.id,
     });
+  });
+
+  it("when classifier throws NoObjectGeneratedError, sends system-failure copy (not clarification)", async () => {
+    const err = new NoObjectGeneratedError({
+      message: "Classifier failed",
+      text: "bad",
+      response: {
+        id: "resp",
+        timestamp: new Date(),
+        modelId: "mock-model",
+        headers: undefined,
+      },
+      usage: {
+        inputTokens: 1,
+        outputTokens: 0,
+        totalTokens: 1,
+      },
+      finishReason: "error",
+    });
+
+    generateObject.mockRejectedValueOnce(err);
+
+    await processInboundMessage(payload, doctor, "msg-classify-fail");
+
+    expect(generateObject).toHaveBeenCalledTimes(1);
+    expect(markInboundFailed).toHaveBeenCalledWith("msg-classify-fail", err);
+    expect(sendWhatsApp).toHaveBeenCalledWith({
+      to: doctor.wa_number,
+      text: systemFailureReply(),
+      doctorId: doctor.id,
+    });
+    const text = vi.mocked(sendWhatsApp).mock.calls[0][0].text;
+    expect(text).toContain("the rota desk");
+    expect(text).not.toBe(AVAILABILITY_PARSE_CLARIFICATION);
   });
 });

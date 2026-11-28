@@ -2,6 +2,10 @@ import { randomUUID } from "crypto";
 import { createServiceClient } from "@/lib/supabase/service";
 import { parseAvailability } from "@/lib/ai/availability-parser";
 import { classifyIntent } from "@/lib/ai/classify-intent";
+import {
+  isStructuredAiGenerationError,
+  UnparseableAvailabilityError,
+} from "@/lib/intents/inbound-errors";
 import { sendWhatsApp } from "@/lib/make/outbound";
 import { formatSast } from "@/lib/timezone";
 import type { Doctor } from "@/lib/database.types";
@@ -64,7 +68,17 @@ export async function handleAvailabilityUpdate(
   doctor: Doctor,
   text: string,
 ): Promise<void> {
-  const parsed = await parseAvailability(text, doctor.id);
+  let parsed: Awaited<ReturnType<typeof parseAvailability>>;
+  try {
+    parsed = await parseAvailability(text, doctor.id);
+  } catch (err) {
+    // Only availability parse/validation failures are "unparseable message".
+    // Classifier and other AI/system failures stay as generic errors.
+    if (isStructuredAiGenerationError(err)) {
+      throw new UnparseableAvailabilityError(err);
+    }
+    throw err;
+  }
 
   if (parsed.needs_clarification) {
     await sendWhatsApp({
