@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createServiceClient } from "@/lib/supabase/service";
 import { sendWhatsApp } from "@/lib/make/outbound";
+import { secretsEqual } from "@/lib/security/secrets";
 import type { Doctor } from "@/lib/database.types";
 
 const DEFAULT_PROMPT =
@@ -8,8 +9,9 @@ const DEFAULT_PROMPT =
   "Hi — please share your theatre availability for the coming week (voice or text). Reply with any days or times you are NOT available.";
 
 export async function POST(request: Request) {
-  const secret = request.headers.get("x-job-secret");
-  if (!secret || secret !== process.env.JOB_SECRET) {
+  const expected = process.env.JOB_SECRET;
+  // Fail closed when JOB_SECRET is unset; constant-time compare when present.
+  if (!secretsEqual(request.headers.get("x-job-secret"), expected)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
