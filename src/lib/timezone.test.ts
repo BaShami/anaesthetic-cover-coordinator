@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { DateTime } from "luxon";
 import {
+  formatSast,
   nextThursdayFridaySast,
   nextWeekdaySast,
   ZONE,
@@ -88,5 +89,17 @@ describe("nextThursdayFridaySast edge cases", () => {
     // en-GB: Thu / Fri / Dec (not locale-dependent abbreviations)
     expect(copy).toMatch(/Busy Thu 3 Dec 07:00–13:00/);
     expect(copy).toMatch(/Off all day Fri 4 Dec/);
+  });
+});
+
+describe("formatSast en-GB locale", () => {
+  it("formats cover confirmation times with en-GB weekday/month", () => {
+    // 2026-12-03 07:00Z = 09:00 SAST on Thursday 3 Dec
+    expect(formatSast("2026-12-03T07:00:00Z")).toBe("Thu 3 Dec, 09:00");
+  });
+
+  it("formats board-style weekday labels with en-GB", () => {
+    const thursday = sast(2026, 12, 3);
+    expect(thursday.toFormat("ccc", { locale: "en-GB" })).toBe("Thu");
   });
 });

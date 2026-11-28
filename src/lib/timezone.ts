@@ -7,7 +7,9 @@ export function nowSast(): DateTime {
 }
 
 export function formatSast(iso: string, format = "ccc d MMM, HH:mm"): string {
-  return DateTime.fromISO(iso, { zone: "utc" }).setZone(ZONE).toFormat(format);
+  return DateTime.fromISO(iso, { zone: "utc" })
+    .setZone(ZONE)
+    .toFormat(format, { locale: "en-GB" });
 }
 
 export function toUtcIso(dt: DateTime): string {

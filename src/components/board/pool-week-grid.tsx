@@ -43,7 +43,7 @@ export function PoolWeekGrid({ doctors, blocks, weekStartIso }: Props) {
             </th>
             {days.map((d) => (
               <th key={d.toISODate()} className="p-2 text-center font-medium min-w-[90px]">
-                <div>{d.toFormat("ccc")}</div>
+                <div>{d.toFormat("ccc", { locale: "en-GB" })}</div>
                 <div className="text-xs text-muted-foreground">{d.toFormat("d MMM")}</div>
               </th>
             ))}
