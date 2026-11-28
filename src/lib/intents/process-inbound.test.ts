@@ -174,4 +174,34 @@ describe("processInboundMessage failure reply copy", () => {
     expect(markInboundFailed).not.toHaveBeenCalled();
     expect(sendWhatsApp).not.toHaveBeenCalled();
   });
+
+  it("when markInboundProcessed fails after successful save, logs ERROR and does not send wasn't-saved", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.mocked(routeInbound).mockResolvedValue(undefined);
+    vi.mocked(markInboundProcessed).mockRejectedValue(
+      new Error("status update failed"),
+    );
+
+    await processInboundMessage(payload, doctor, "msg-row-mark-fail");
+
+    expect(markInboundProcessed).toHaveBeenCalledWith("msg-row-mark-fail");
+    expect(markInboundFailed).not.toHaveBeenCalled();
+    expect(sendWhatsApp).not.toHaveBeenCalled();
+
+    const payloads = errorSpy.mock.calls.map((c) => {
+      try {
+        return JSON.parse(String(c[0]));
+      } catch {
+        return null;
+      }
+    });
+    expect(
+      payloads.some(
+        (p) =>
+          p?.event === "inbound_mark_processed_failed" && p?.level === "ERROR",
+      ),
+    ).toBe(true);
+
+    errorSpy.mockRestore();
+  });
 });

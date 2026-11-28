@@ -34,8 +34,8 @@ export function availabilityParseClarification(
   from: DateTime = nowSast(),
 ): string {
   const { thursday, friday } = nextThursdayFridaySast(from);
-  const thuLabel = thursday.toFormat("ccc d MMM");
-  const friLabel = friday.toFormat("ccc d MMM");
+  const thuLabel = thursday.toFormat("ccc d MMM", { locale: "en-GB" });
+  const friLabel = friday.toFormat("ccc d MMM", { locale: "en-GB" });
   return `Sorry, I couldn't work out the dates in that message, so nothing was saved. Please resend the times you're NOT available, e.g. "Busy ${thuLabel} 07:00–13:00" or "Off all day ${friLabel}".`;
 }
 
@@ -52,6 +52,12 @@ export function inboundFailureReply(error: unknown): string {
 /**
  * Runs routeInbound and ensures failures are not silent:
  * mark the inbound message failed and reply with the appropriate copy.
+ *
+ * If the handler succeeds but markInboundProcessed fails, do NOT send the
+ * "wasn't saved" reply — the doctor may already have received "Got it".
+ * Log an ERROR only. Retries of the same WhatsApp message stay idempotent
+ * via the unique `messages.wa_message_id` constraint (independent of
+ * processing_status).
  */
 export async function processInboundMessage(
   payload: InboundPayload,
@@ -60,7 +66,6 @@ export async function processInboundMessage(
 ): Promise<void> {
   try {
     await routeInbound(payload, doctor);
-    await markInboundProcessed(messageRowId);
   } catch (err) {
     console.error(
       JSON.stringify({
@@ -106,5 +111,26 @@ export async function processInboundMessage(
         }),
       );
     }
+    return;
+  }
+
+  try {
+    await markInboundProcessed(messageRowId);
+  } catch (err) {
+    console.error(
+      JSON.stringify({
+        event: "inbound_mark_processed_failed",
+        level: "ERROR",
+        waMessageId: payload.messageId,
+        messageId: messageRowId,
+        doctorId: doctor.id,
+        message:
+          "Inbound handler succeeded but markInboundProcessed failed; not sending wasn't-saved reply",
+        error:
+          err instanceof Error
+            ? { name: err.name, message: err.message, stack: err.stack }
+            : String(err),
+      }),
+    );
   }
 }
